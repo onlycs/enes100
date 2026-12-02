@@ -1,24 +1,29 @@
 # ruff: noqa: UP035
 from typing import Callable, Generator  # pyright: ignore[reportDeprecated]
 
+from geometry import PIDController, Pose2d, Rotation2d, signum
 from libml.op import MissionCandles
-from mission.helpers import PIDController, Pose2d, Rotation2d, signum
 from mission.io import Inputs, Outputs, Routine
 
-DRIVE_KP = 0.0
-DRIVE_KI = 0.0
-DRIVE_KD = 0.0
-DRIVE_TOLERANCE = 0.0
+DRIVE_KP = 2.50
+DRIVE_KI = 0.1
+DRIVE_KD = 0.95
+DRIVE_TOLERANCE = 0.015
 
-TURN_KP = 0.0
+TURN_KP = 0.35
 TURN_KI = 0.0
 TURN_KD = 0.0
-TURN_TOLERANCE = 0.0
+TURN_TOLERANCE = 0.02
 
 US_KP = 0.0
 US_KI = 0.0
 US_KD = 0.0
 US_TOLERANCE = 0.0
+
+
+def turn(ccw: float) -> tuple[float, float]:
+    """Motor outputs to spin in place. Positive `ccw` turns counter-clockwise (increasing theta)."""
+    return (ccw, -ccw)
 
 
 def helper_require_pose(
@@ -30,7 +35,8 @@ def helper_require_pose(
     x = 0
     while ins.pose is None:
         messages = ["Lost! Vision system cannot see us!"] if x == 0 else []
-        ins = yield Outputs(messages=messages)
+        # Stop while blind; otherwise the last motor command keeps running.
+        ins = yield Outputs(messages=messages, motors=(0, 0))
         x += 1
         x %= 10
 
@@ -59,7 +65,7 @@ def helper_rotate_to(theta: Rotation2d) -> Generator[Outputs, Inputs, Inputs]:
     while not pid.at_target():
         pose = yield from helper_require_pose(ins)
         calc = pid.calculate(pose.radians)
-        ins = yield Outputs(motors=(-calc, calc))
+        ins = yield Outputs(motors=turn(calc))
 
     return ins
 
@@ -86,6 +92,12 @@ def helper_navigate(to: Pose2d) -> Generator[Outputs, Inputs, Inputs]:
     return (yield from helper_translate((initial.transform - to.transform).hypot()))
 
 
+def dbg_print_pose_forever() -> Routine:
+    while True:
+        pose = yield from helper_require_pose()
+        yield Outputs(messages=[f"{pose}"])
+
+
 MISSION_LINE_X = 0.5
 ARENA_HEIGHT = 2.0
 
@@ -94,7 +106,7 @@ def to_mission_site() -> Routine:
     ABS_MISSION_FACING = Rotation2d.QUARTER
     MISSION_US = 0.0
 
-    ins = yield Outputs()
+    ins = yield Outputs(messages=["Initial inputs."])
     pid = PIDController(DRIVE_KP, DRIVE_KI, DRIVE_KD, MISSION_LINE_X, DRIVE_TOLERANCE)
     initial_pose = yield from helper_require_pose(ins)
 
@@ -104,15 +116,12 @@ def to_mission_site() -> Routine:
         output = calc * signum(pose.theta.cos())
         ins = yield Outputs(motors=(output, output))
 
-    ins = yield Outputs(motors=(0, 0))
+    ins = yield Outputs(motors=(0, 0), messages=["Completed align COR"])
     side: float = 1.0 if initial_pose.y < 1.0 else -1.0
 
-    sp = (ABS_MISSION_FACING * side).radians
-    pid = PIDController(TURN_KP, TURN_KI, TURN_KD, sp, TURN_TOLERANCE)
-    while not pid.at_target():
-        pose = yield from helper_require_pose(ins)
-        calc = pid.calculate(pose.radians)
-        ins = yield Outputs(motors=(-calc, calc))
+    ins = yield from helper_rotate_to(ABS_MISSION_FACING * side)
+
+    return final()
 
     pid = PIDController(US_KP, US_KI, US_KD, MISSION_US, US_TOLERANCE)
     while not pid.at_target():

@@ -13,7 +13,7 @@ class Motor:
         """Sets the motors to a speed. `speed` should be between -1.0 and 1.0, inclusive."""
 
         if abs(speed) > 1:
-            self.set(min(max(speed, 1.0), -1.0))
+            self.set(max(min(speed, 1.0), -1.0))
             return
 
         duty = int(abs(speed) * (2**16 - 1))
@@ -40,4 +40,4 @@ class Drivetrain:
         """Sets the motors to a speed. Each parameter should be in between -1.0 and 1.0, inclusive."""
 
         self.m1.set(m1)
-        self.m2.set(m2)
+        self.m2.set(-m2)

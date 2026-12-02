@@ -4,7 +4,7 @@ from typing import override
 
 from machine import UART
 
-from mission.helpers import Pose2d
+from geometry import Pose2d
 
 FLUSH = b"\xff\xfe\xfd\xfc"
 MISSION_FIRE = 0x03
@@ -164,6 +164,7 @@ class Print:
 
     def write(self, uart: UART):
         drain(uart)
+        print(self.msg)
         uart.write(bytes([Print.OPCODE]) + self.msg.encode("utf-8") + b"\n\x00" + FLUSH)
 
 
@@ -188,12 +189,11 @@ class MissionCandles(MissionMessage):
 
 
 class MissionFacing(MissionMessage):
-    def __init__(self, facing: str):
+    def __init__(self, facing: str) -> None:
         if facing not in ["A", "B", "C"]:
             facing = "A"
 
         self.facing = facing
-
         super().__init__()
 
     @override

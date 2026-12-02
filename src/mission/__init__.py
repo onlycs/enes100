@@ -5,6 +5,8 @@ import logging
 import time
 from typing import Callable
 
+from machine import Pin
+
 from devices.flame import Flame
 from devices.motor import Drivetrain
 from devices.servo import DS3218
@@ -31,15 +33,19 @@ class StateMachine:
         us: Ultrasonics,
         drive: Drivetrain,
         servo: DS3218,
+        led: Pin,
+        init: Callable[[], Routine] = to_mission_site,
     ):
-        self.state = _initial_state(to_mission_site)
+        self.state = _initial_state(init)
         self.ml = ml
         self.flames = flames
         self.us = us
         self.drive = drive
         self.servo = servo
         self.last_tick = time.ticks_ms()
+        self.led = led
 
+        led.on()
         next(self.state)
 
     async def tick(self):
@@ -52,7 +58,7 @@ class StateMachine:
         try:
             outs = self.state.send(ins)
         except StopIteration as stopped:
-            self.state = stopped.value()
+            self.state = stopped.value
             outs = next(self.state)
 
         if outs.motors is not None:
@@ -65,6 +71,7 @@ class StateMachine:
 
     async def begin(self):
         while True:
+            self.led.toggle()
             await self.tick()
 
             sch = time.ticks_add(self.last_tick, EVENT_LOOP_MS)

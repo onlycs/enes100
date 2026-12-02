@@ -1,5 +1,5 @@
 # ruff: noqa: UP035
-from typing import Callable, Generator, Sequence  # pyright: ignore[reportDeprecated]
+from typing import Generator, Sequence  # pyright: ignore[reportDeprecated]
 
 from devices.flame import Flame
 from devices.ultrasonic import Ultrasonics

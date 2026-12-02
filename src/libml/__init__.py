@@ -5,11 +5,11 @@ import time
 
 from machine import UART
 
-from mission.helpers import Pose2d, Transform2d
+from geometry import Pose2d, Rotation2d, Transform2d
 
 from . import op
 
-APRILTAG_TO_ROBOT_COR = Transform2d((0, 0))
+APRILTAG_TO_ROBOT_COR = Pose2d(Transform2d.fromxy(0, 0), Rotation2d.HALF)
 
 
 class Locked:
@@ -58,7 +58,7 @@ class LibML:
         n = 0
         while True:
             if n == 0:
-                self.log.debug("Waiting for connection")
+                self.log.debug("Waiting for UART")
 
             async with self.uart as uart:
                 self.connected.write(uart)
@@ -103,6 +103,9 @@ class LibML:
         pose = None
 
         while True:
+            time.sleep_ms(10)
+            status = None
+
             with self.uart as uart:
                 check.write(uart)
                 status = op.PoseStatus.read_blocking(uart)
@@ -111,9 +114,10 @@ class LibML:
                     pose = None
                 elif status == op.PoseStatus.FOUND:
                     pose = op.PoseFound.read_blocking(uart)
+                elif status != op.PoseStatus.CACHE:
+                    continue
 
             self._pose.set(pose)
-            time.sleep_ms(10)
 
     async def report(self, message: op.MissionMessage):
         async with self.uart as uart:
@@ -121,7 +125,11 @@ class LibML:
 
     def pose(self) -> Pose2d | None:
         with self._pose as pose:
-            return pose + APRILTAG_TO_ROBOT_COR
+            if pose is None:
+                return None
+            heading: Rotation2d = pose.rotate + APRILTAG_TO_ROBOT_COR.rotate
+            offset: Transform2d = APRILTAG_TO_ROBOT_COR.transform.rotate_by(heading)
+            return Pose2d(pose.transform + offset, heading)
 
     async def print(self, message: str | op.Print) -> None:
         async with self.uart as uart:

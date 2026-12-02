@@ -58,6 +58,10 @@ class Transform2d:
     def hypot(self) -> float:
         return sqrt(self.x**2 + self.y**2)
 
+    def rotate_by(self, r: "Rotation2d") -> "Transform2d":
+        c, s = r.cos(), r.sin()
+        return Transform2d.fromxy(c * self.x - s * self.y, s * self.x + c * self.y)
+
     @override
     def __str__(self) -> str:
         return f"Transform2d({self.x}m, {self.y}m)"
