@@ -44,6 +44,8 @@ class StateMachine:
         self.servo = servo
         self.last_tick = time.ticks_ms()
         self.led = led
+        self.ins = Inputs()
+        self.motors = (0.0, 0.0)
 
         led.on()
         next(self.state)
@@ -52,14 +54,19 @@ class StateMachine:
         dt = time.ticks_diff(time.ticks_ms(), self.last_tick)
         self.last_tick = time.ticks_ms()
 
-        ins: Inputs = Inputs(self.ml, self.flames, self.us, dt)
+        msg = self.ins.update(self.ml, self.flames, self.us, dt, self.motors)
         outs: Outputs
 
         try:
-            outs = self.state.send(ins)
+            outs = self.state.send(self.ins)
         except StopIteration as stopped:
             self.state = stopped.value
             outs = next(self.state)
+
+        if msg is not None:
+            outs.messages.append(msg)
+
+        self.motors = (0, 0) if outs.motors is None else outs.motors
 
         if outs.motors is not None:
             self.drive.set(*outs.motors)
@@ -67,6 +74,7 @@ class StateMachine:
         if outs.servo_degrees is not None:
             self.servo.write_angle(outs.servo_degrees)
 
+        [print(message) for message in outs.messages]
         await asyncio.gather(*[self.ml.print(message) for message in outs.messages])
 
     async def begin(self):
@@ -74,12 +82,13 @@ class StateMachine:
             self.led.toggle()
             await self.tick()
 
-            sch = time.ticks_add(self.last_tick, EVENT_LOOP_MS)
+            dur = EVENT_LOOP_MS
+            sch = time.ticks_add(self.last_tick, dur)
             rem = time.ticks_diff(sch, time.ticks_ms())
+            ela = dur - rem
+
             if rem < 0:
-                self.log.warning(
-                    f"Tick loop overrun. Elapsed {EVENT_LOOP_MS - rem} > {EVENT_LOOP_MS}ms. Please use `yield` in your for loops."
-                )
+                self.log.warning(f"State overrun. Elapsed {ela} > {dur}ms")
                 continue
 
             await asyncio.sleep_ms(rem)

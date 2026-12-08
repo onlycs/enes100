@@ -9,7 +9,9 @@ from geometry import Pose2d, Rotation2d, Transform2d
 
 from . import op
 
-APRILTAG_TO_ROBOT_COR = Pose2d(Transform2d.fromxy(0, 0), Rotation2d.HALF)
+APRILTAG_TO_ROBOT_COR = Pose2d(
+    Transform2d.fromxy(0.08, -0.015), Rotation2d.THREE_QUARTER
+)
 
 
 class Locked:
@@ -115,7 +117,7 @@ class LibML:
                 elif status == op.PoseStatus.FOUND:
                     pose = op.PoseFound.read_blocking(uart)
                 elif status != op.PoseStatus.CACHE:
-                    continue
+                    pose = None
 
             self._pose.set(pose)
 

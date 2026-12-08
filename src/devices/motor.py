@@ -39,5 +39,5 @@ class Drivetrain:
     def set(self, m1: float, m2: float):
         """Sets the motors to a speed. Each parameter should be in between -1.0 and 1.0, inclusive."""
 
-        self.m1.set(m1)
+        self.m1.set(-m1)
         self.m2.set(-m2)

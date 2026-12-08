@@ -1,7 +1,5 @@
-import _thread
 import asyncio
 import logging
-import time
 
 from machine import UART, Pin
 
@@ -26,11 +24,9 @@ servo = DS3218(15)
 
 machine = StateMachine(ml, [], us, drive, servo, led)
 
-log = logging.getLogger("Mission")
-led.on()
-
 
 async def main():
+    led.on()
     await ml.handshake()
     await ml.print("Connected! Starting machine.")
     await machine.begin()

@@ -1,29 +1,49 @@
 # ruff: noqa: UP035
 from typing import Callable, Generator  # pyright: ignore[reportDeprecated]
 
-from geometry import PIDController, Pose2d, Rotation2d, signum
+from geometry import PIDController, Pose2d, Rotation2d, Transform2d
 from libml.op import MissionCandles
 from mission.io import Inputs, Outputs, Routine
 
 DRIVE_KP = 2.50
-DRIVE_KI = 0.1
-DRIVE_KD = 0.95
+DRIVE_KI = 0.01
+DRIVE_KD = 0.0
 DRIVE_TOLERANCE = 0.015
 
-TURN_KP = 0.35
-TURN_KI = 0.0
+TURN_KP = 0.4
+TURN_KI = 0.001
 TURN_KD = 0.0
 TURN_TOLERANCE = 0.02
 
-US_KP = 0.0
-US_KI = 0.0
-US_KD = 0.0
-US_TOLERANCE = 0.0
+US_KP = DRIVE_KP / 100
+US_KI = DRIVE_KI / 100
+US_KD = DRIVE_KD / 100
+US_TOLERANCE = DRIVE_TOLERANCE * 100
+
+HEADING_KP = 1.5
+HEADING_KI = 0.0
+HEADING_KD = 0.0
 
 
 def turn(ccw: float) -> tuple[float, float]:
     """Motor outputs to spin in place. Positive `ccw` turns counter-clockwise (increasing theta)."""
     return (ccw, -ccw)
+
+
+def heading_hold_pid(heading: Rotation2d) -> PIDController:
+    return PIDController(
+        HEADING_KP, HEADING_KI, HEADING_KD, heading.radians, 0.0, is_angular=True
+    )
+
+
+def drive_straight(
+    forward: float, heading_pid: PIDController, pose: Pose2d | None
+) -> tuple[float, float]:
+    correction = heading_pid.calculate(pose.radians) if pose is not None else 0.0
+    headroom = max(0.0, 1.0 - abs(correction))
+    forward = max(-headroom, min(headroom, forward))
+    right, left = turn(correction)
+    return (forward + right, forward + left)
 
 
 def helper_require_pose(
@@ -35,8 +55,7 @@ def helper_require_pose(
     x = 0
     while ins.pose is None:
         messages = ["Lost! Vision system cannot see us!"] if x == 0 else []
-        # Stop while blind; otherwise the last motor command keeps running.
-        ins = yield Outputs(messages=messages, motors=(0, 0))
+        ins = yield Outputs(messages=messages)
         x += 1
         x %= 10
 
@@ -56,40 +75,87 @@ def helper_wait_ms(
     return waited
 
 
-def helper_rotate_to(theta: Rotation2d) -> Generator[Outputs, Inputs, Inputs]:
+def helper_rotate_to(
+    theta: Rotation2d, outputs: Outputs | None = None
+) -> Generator[Outputs, Inputs, Inputs]:
     pid = PIDController(
         TURN_KP, TURN_KI, TURN_KD, theta.radians, TURN_TOLERANCE, is_angular=True
     )
 
-    ins = yield Outputs()
+    ins = yield outputs if outputs is not None else Outputs()
+    spent = 0
+
     while not pid.at_target():
         pose = yield from helper_require_pose(ins)
         calc = pid.calculate(pose.radians)
         ins = yield Outputs(motors=turn(calc))
+        spent += ins.dt
 
-    return ins
+        if spent > 10000:
+            yield Outputs(messages=[f"Rotate 10s timeout, error={theta - pose.rotate}"])
+            break
+
+    return (yield Outputs(motors=(0, 0), messages=["Done rotate!"]))
 
 
-def helper_translate(dist: float) -> Generator[Outputs, Inputs, Inputs]:
+def helper_translate(
+    dist: float, outputs: Outputs | None = None
+) -> Generator[Outputs, Inputs, Inputs]:
     pid = PIDController(DRIVE_KP, DRIVE_KI, DRIVE_KD, dist, DRIVE_TOLERANCE)
 
-    ins = yield Outputs()
-    initial = (yield from helper_require_pose(ins)).transform
+    ins = yield outputs if outputs is not None else Outputs()
+    initial = yield from helper_require_pose(ins)
+    heading_pid = heading_hold_pid(initial.rotate)
+    spent = 0
 
     while not pid.at_target():
-        current = (yield from helper_require_pose(ins)).transform
-        diff = (initial - current).hypot()
-        output = pid.calculate(diff)
-        ins = yield Outputs(motors=(output, output))
+        pose = yield from helper_require_pose(ins)
+        delta = pose.transform - initial.transform
+        progress = delta.x * initial.rotate.cos() + delta.y * initial.rotate.sin()
+        output = pid.calculate(progress)
+        ins = yield Outputs(motors=drive_straight(output, heading_pid, pose))
+        spent += ins.dt
 
-    return ins
+        if spent > 10000:
+            yield Outputs(messages=[f"Translate 10s timeout, error={dist - progress}"])
+            break
+
+    return (yield Outputs(motors=(0, 0), messages=["Done translate!"]))
+
+
+def helper_translate_us(
+    front_cm: float, heading: Rotation2d, ins: Inputs | None = None
+) -> Generator[Outputs, Inputs, Inputs]:
+    """Drive until the front ultrasonic reads `front_cm`, holding `heading`."""
+    pid = PIDController(US_KP, US_KI, US_KD, front_cm, US_TOLERANCE)
+    heading_pid = heading_hold_pid(heading)
+
+    if ins is None:
+        ins = yield Outputs()
+    spent = 0
+
+    while not pid.at_target():
+        calc = pid.calculate(ins.us.front_cm)
+        ins = yield Outputs(motors=drive_straight(-calc, heading_pid, ins.pose))
+        spent += ins.dt
+
+        if spent > 10000:
+            yield Outputs(
+                messages=[
+                    f"US translate 10s timeout, error={front_cm - ins.us.front_cm}"
+                ]
+            )
+            break
+
+    return (yield Outputs(motors=(0, 0), messages=["Done US translate!"]))
 
 
 def helper_navigate(to: Pose2d) -> Generator[Outputs, Inputs, Inputs]:
     initial = yield from helper_require_pose()
     atan = (to.transform - initial.transform).atan2()
     yield from helper_rotate_to(atan)
-    return (yield from helper_translate((initial.transform - to.transform).hypot()))
+    yield from helper_translate((initial.transform - to.transform).hypot())
+    return (yield from helper_rotate_to(to.rotate))
 
 
 def dbg_print_pose_forever() -> Routine:
@@ -98,35 +164,30 @@ def dbg_print_pose_forever() -> Routine:
         yield Outputs(messages=[f"{pose}"])
 
 
+def dbg_turn_sign() -> Routine:
+    while True:
+        pose = yield from helper_require_pose()
+        yield Outputs(motors=turn(0.3), messages=[f"{pose.radians}"])
+
+
 MISSION_LINE_X = 0.5
 ARENA_HEIGHT = 2.0
 
 
 def to_mission_site() -> Routine:
     ABS_MISSION_FACING = Rotation2d.QUARTER
-    MISSION_US = 0.0
+    MISSION_US = 2.0
 
-    ins = yield Outputs(messages=["Initial inputs."])
-    pid = PIDController(DRIVE_KP, DRIVE_KI, DRIVE_KD, MISSION_LINE_X, DRIVE_TOLERANCE)
-    initial_pose = yield from helper_require_pose(ins)
+    ins = yield Outputs(messages=["Initialized"])
+    pose = yield from helper_require_pose(ins)
 
-    while not pid.at_target():
-        pose = yield from helper_require_pose(ins)
-        calc = pid.calculate(pose.x)
-        output = calc * signum(pose.theta.cos())
-        ins = yield Outputs(motors=(output, output))
-
-    ins = yield Outputs(motors=(0, 0), messages=["Completed align COR"])
-    side: float = 1.0 if initial_pose.y < 1.0 else -1.0
-
-    ins = yield from helper_rotate_to(ABS_MISSION_FACING * side)
-
-    return final()
-
-    pid = PIDController(US_KP, US_KI, US_KD, MISSION_US, US_TOLERANCE)
-    while not pid.at_target():
-        calc = pid.calculate(ins.us.front_cm)
-        ins = yield Outputs(motors=(-calc, -calc))
+    side = 1.0 if pose.y < 1.0 else -1.0
+    ins = yield from helper_navigate(
+        Pose2d(Transform2d.fromxy(MISSION_LINE_X, pose.y), ABS_MISSION_FACING * side)
+    )
+    ins = yield Outputs(motors=(0, 0), messages=["Completed face mission"])
+    ins = yield from helper_translate_us(MISSION_US, ABS_MISSION_FACING * side, ins)
+    ins = yield Outputs(motors=(0, 0), messages=["Completed at mission"])
 
     # TODO: ML!!!!
     return perform_mission()
