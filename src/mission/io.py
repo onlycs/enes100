@@ -1,5 +1,5 @@
 # ruff: noqa: UP035
-from math import cos, pi, sin
+from math import cos, inf, pi, sin
 from typing import Generator, Sequence  # pyright: ignore[reportDeprecated]
 
 from devices.flame import Flame
@@ -38,11 +38,18 @@ def _estimate(pose: Pose2d, motors: tuple[float, float], millis: int) -> Pose2d:
     )
 
 
+def _no_echo_to_inf(cm: float) -> float:
+    """The driver reports 0 for no echo (nothing in range, bad angle, or no measurement
+    yet). Treat that as "nothing there" so `<= threshold` checks don't see an obstacle."""
+    return cm if cm > 0 else inf
+
+
 class UltrasonicReadings:
     def __init__(self, us: Ultrasonics) -> None:
-        self.front_cm = us.front_cm
-        self.left_cm = us.left_cm
-        self.right_cm = us.right_cm
+        """Distances in cm; `inf` when the sensor got no echo."""
+        self.front_cm = _no_echo_to_inf(us.front_cm)
+        self.left_cm = _no_echo_to_inf(us.left_cm)
+        self.right_cm = _no_echo_to_inf(us.right_cm)
 
 
 class Inputs:
@@ -72,7 +79,7 @@ class Inputs:
         elif self.pose is not None and self.blind < BLIND_MAX:
             pose = _estimate(self.pose, motors, deltime)
             self.blind += 1
-            res = f"{self.blind}/{BLIND_MAX}: {self.pose} to {pose} with {motors}"
+            res = f"{self.blind}/{BLIND_MAX}"
 
         self.pose = pose
         self.flames = [fl.read() for fl in flames]

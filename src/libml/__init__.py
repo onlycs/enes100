@@ -7,11 +7,7 @@ from machine import UART
 
 from geometry import Pose2d, Rotation2d, Transform2d
 
-from . import op
-
-APRILTAG_TO_ROBOT_COR = Pose2d(
-    Transform2d.fromxy(0.11, -0.005), Rotation2d.THREE_QUARTER
-)
+from . import calibration, op
 
 
 class Locked:
@@ -96,6 +92,7 @@ class LibML:
             n %= 20
 
         self.log.info("WiFi connection success")
+        self.log.info(f"Calibration: {calibration.describe()}")
         _thread.start_new_thread(self._pose_thread, ())
 
     def _pose_thread(self):
@@ -127,9 +124,15 @@ class LibML:
         with self._pose as pose:
             if pose is None:
                 return None
-            heading: Rotation2d = pose.rotate + APRILTAG_TO_ROBOT_COR.rotate
-            offset: Transform2d = APRILTAG_TO_ROBOT_COR.transform.rotate_by(heading)
-            return Pose2d(pose.transform + offset, heading)
+            if calibration.RAW:
+                return pose
+
+            heading = pose.rotate + Rotation2d(calibration.HEADING_OFFSET)
+            offset = Transform2d.fromxy(*calibration.OFFSET).rotate_by(heading)
+            tag = Transform2d.fromxy(
+                *calibration.A
+            ) + pose.transform * Transform2d.fromxy(*calibration.K)
+            return Pose2d(tag + offset, heading)
 
     async def print(self, message: str | op.Print) -> None:
         async with self.uart as uart:

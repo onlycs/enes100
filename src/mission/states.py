@@ -1,4 +1,5 @@
 # ruff: noqa: UP035
+from math import inf
 from typing import Callable, Generator  # pyright: ignore[reportDeprecated]
 
 from geometry import PIDController, Pose2d, Rotation2d, Transform2d
@@ -19,6 +20,7 @@ US_KP = DRIVE_KP / 100
 US_KI = DRIVE_KI / 100
 US_KD = DRIVE_KD / 100
 US_TOLERANCE = DRIVE_TOLERANCE * 100
+US_NO_ECHO_SPEED = 0.3  # forward speed while the front ultrasonic gets no echo
 
 HEADING_KP = 0.6
 HEADING_KI = 0.0
@@ -138,9 +140,23 @@ def helper_translate_us(
         ins = yield Outputs()
     spent = 0
 
+    since_log = 0
     while not pid.at_target():
-        calc = pid.calculate(ins.us.front_cm)
-        ins = yield Outputs(motors=drive_straight(-calc, heading_pid, ins.pose))
+        reading = ins.us.front_cm
+        if reading == inf:
+            forward = US_NO_ECHO_SPEED
+        else:
+            forward = -pid.calculate(reading)
+
+        messages = []
+        since_log += ins.dt
+        if since_log >= 500:
+            since_log = 0
+            messages = [f"US front={reading:.1f}cm forward={forward:.2f}"]
+
+        ins = yield Outputs(
+            motors=drive_straight(forward, heading_pid, ins.pose), messages=messages
+        )
         spent += ins.dt
 
         if spent > 10000:
@@ -216,7 +232,7 @@ def perform_mission() -> Routine:
     yield from helper_navigate(Pose2d.from_trio(MISSION_LINE_X, ARENA_HEIGHT / 2, 0))
     yield from helper_translate(0.05)
 
-    return navigate_rows()
+    return circumvent_rows()
 
 
 def navigate_rows(row: int = 0) -> Routine:

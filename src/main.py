@@ -12,8 +12,7 @@ from devices.ultrasonic import Ultrasonics
 # from motor import Motor
 from libml import LibML
 from mission import StateMachine
-
-# from mission.states import dbg_print_pose_forever
+from mission.states import dbg_print_pose_forever
 
 logging.basicConfig(level=logging.DEBUG)
 
