@@ -81,6 +81,10 @@ class Inputs:
 
         return res
 
+    @property
+    def pose_is_reckoned(self) -> bool:
+        return self.blind != 0
+
 
 class Outputs:
     def __init__(

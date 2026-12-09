@@ -85,7 +85,9 @@ def helper_rotate_to(
     ins = yield outputs if outputs is not None else Outputs()
     spent = 0
 
-    while not pid.at_target():
+    fresh = False
+    while not (fresh and pid.at_target()):
+        fresh = not ins.pose_is_reckoned
         pose = yield from helper_require_pose(ins)
         calc = pid.calculate(pose.radians)
         ins = yield Outputs(motors=turn(calc))
@@ -108,7 +110,9 @@ def helper_translate(
     heading_pid = heading_hold_pid(initial.rotate)
     spent = 0
 
-    while not pid.at_target():
+    fresh = False
+    while not (fresh and pid.at_target()):
+        fresh = not ins.pose_is_reckoned
         pose = yield from helper_require_pose(ins)
         delta = pose.transform - initial.transform
         progress = delta.x * initial.rotate.cos() + delta.y * initial.rotate.sin()

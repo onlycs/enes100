@@ -10,7 +10,7 @@ from geometry import Pose2d, Rotation2d, Transform2d
 from . import op
 
 APRILTAG_TO_ROBOT_COR = Pose2d(
-    Transform2d.fromxy(0.08, -0.015), Rotation2d.THREE_QUARTER
+    Transform2d.fromxy(0.11, -0.005), Rotation2d.THREE_QUARTER
 )
 
 

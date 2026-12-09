@@ -13,6 +13,8 @@ from devices.ultrasonic import Ultrasonics
 from libml import LibML
 from mission import StateMachine
 
+# from mission.states import dbg_print_pose_forever
+
 logging.basicConfig(level=logging.DEBUG)
 
 led = Pin("LED", Pin.OUT)
