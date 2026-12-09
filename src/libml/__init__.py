@@ -112,12 +112,10 @@ class LibML:
                 check.write(uart)
                 status = op.PoseStatus.read_blocking(uart)
 
-                if status == op.PoseStatus.LOST:
-                    pose = None
-                elif status == op.PoseStatus.FOUND:
+                if status == op.PoseStatus.FOUND:
                     pose = op.PoseFound.read_blocking(uart)
-                elif status != op.PoseStatus.CACHE:
-                    pose = None
+                else:  # lost, cache, or invalid.
+                    pose = None  # when cache, pose estimator fills in that gap.
 
             self._pose.set(pose)
 

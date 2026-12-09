@@ -19,7 +19,7 @@ led = Pin("LED", Pin.OUT)
 drive = Drivetrain(9, 8, 7, 6)
 us = Ultrasonics(trig=18, left=19, right=20, front=21)
 uart = UART(0, baudrate=19200, tx=Pin(16), rx=Pin(17))
-ml = LibML(uart, 132, "Fire Lord Ozai", 1201, 0)
+ml = LibML(uart, 132, "Fire Lord Ozai", 1120, 0)  # change to room 1201
 servo = DS3218(15)
 
 machine = StateMachine(ml, [], us, drive, servo, led)

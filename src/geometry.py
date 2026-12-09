@@ -214,7 +214,7 @@ class PIDController:
         kd: float,
         setpoint: float,
         tolerance: float,
-        output_limits: tuple[float, float] = (-1.0, 1.0),
+        output_limits: tuple[float, float] = (-0.6, 0.6),
         is_angular: bool = False,
     ) -> None:
         def wrap_angle(err: float) -> float:

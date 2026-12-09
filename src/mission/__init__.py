@@ -66,9 +66,9 @@ class StateMachine:
         if msg is not None:
             outs.messages.append(msg)
 
-        self.motors = (0, 0) if outs.motors is None else outs.motors
-
+        # Motors hold their last command when outs.motors is None, so only track real changes.
         if outs.motors is not None:
+            self.motors = outs.motors
             self.drive.set(*outs.motors)
 
         if outs.servo_degrees is not None:

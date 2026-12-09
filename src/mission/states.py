@@ -20,7 +20,7 @@ US_KI = DRIVE_KI / 100
 US_KD = DRIVE_KD / 100
 US_TOLERANCE = DRIVE_TOLERANCE * 100
 
-HEADING_KP = 1.5
+HEADING_KP = 0.6
 HEADING_KI = 0.0
 HEADING_KD = 0.0
 
@@ -239,21 +239,19 @@ def navigate_rows(row: int = 0) -> Routine:
 
     return navigate_rows(1)
 
-def circumvent_rows(row: int = 0) -> Routine:
+
+def circumvent_rows() -> Routine:
     """Row should be [0, 1] inclusive"""
-    yield from helper_rotate_to(Rotation2d.THREE_QUARTER)
+
     pose = yield from helper_require_pose()
-    dist_trav_y = pose.y - 0.2
-    dist_trav_x = 3 - pose.x
-    yield from helper_translate(dist_trav_y)
-    yield from helper_rotate_to(Rotation2d.ZERO)
-    yield from helper_translate(dist_trav_x)
+    yield from helper_navigate(Pose2d.from_trio(pose.x, 0.2, 0))
+    yield from helper_navigate(Pose2d.from_trio(2.8, 0.2, 0))
+
     return navigate_to_end()
 
 
 def navigate_to_end() -> Routine:
-    yield from helper_translate(0.5)
-    yield from helper_navigate(Pose2d.from_trio(0.8 + 2, 3 * ARENA_HEIGHT / 4, 0))
+    yield from helper_navigate(Pose2d.from_trio(2.8, 3 * ARENA_HEIGHT / 4, 0))
     yield from helper_translate(1)
 
     return final()

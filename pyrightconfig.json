@@ -1,6 +1,6 @@
 {
-  "venvPath": ".",
-  "venv": ".venv",
+  "venvPath": "src",
+  "venv": "../.venv",
   "reportMissingModuleSource": false,
   "reportExplicitAny": false,
   "reportAny": false,
@@ -11,7 +11,7 @@
   "reportImplicitRelativeImport": false,
   "reportUnknownVariableType": false,
   "reportUnknownArgumentType": false,
-  "include": ["src"],
+  "include": ["."],
   "exclude": ["typeshed"],
   "typeshedPath": "typeshed",
 }
