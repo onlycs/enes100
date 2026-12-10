@@ -4,9 +4,7 @@ RAW = False
 
 TAG_HEIGHT = 0.142
 
-### NOTE: these readings are for room 1120!!!! MUST REFIT FOR 1201
-# (actual x, y, theta; raw x, y, theta)
-READINGS = [
+READINGS_1120 = [
     (0.5, 1.0, pi / 2, 0.482, 0.912, 3.14),
     (0.5, 1.0, 3 * pi / 2, 0.18, 1.04, 0.02),
     (3.0, 1.0, pi / 2, 3.245, 0.92, 3.10),
@@ -14,6 +12,14 @@ READINGS = [
     (3.0, 1.5, pi / 2, 3.25, 1.55, 3.14),
     (0.5, 0.5, 3 * pi / 2, 0.16, 0.47, 6.245),
 ]
+
+READINGS_1201 = [
+    (3.0, 1.5, pi / 2, 3.30, 1.53, 3.13),
+    (0.5, 1.0, pi / 2, 0.53, 0.97, 3.13),
+    (0.5, 1.0, 3 * pi / 2, 0.21, 1.11, 6.27),
+]
+
+READINGS = READINGS_1201
 
 
 def _wrap(a: float) -> float:
@@ -103,12 +109,12 @@ def describe() -> str:
     parts = []
     for axis, a, k in (("x", A[0], K[0]), ("y", A[1], K[1])):
         if k < 1.0:
-            parts.append(f"{axis}: scale {k:.3f} toward {a / (1 - k):.2f}")
+            parts.append(f"{axis}:scl {k:.3f} -> {a / (1 - k):.2f}")
         else:
-            parts.append(f"{axis}: shift {a:+.3f}")
+            parts.append(f"{axis}:shf {a:+.3f}")
 
     return (
-        f"heading offset {HEADING_OFFSET:.3f} rad, "
-        + f"tag->centre ({OFFSET[0]:.3f}, {OFFSET[1]:.3f}) m, "
+        f"dθ={HEADING_OFFSET:.3f}, "
+        + f"dr=({OFFSET[0]:.3f},{OFFSET[1]:.3f})m, "
         + ", ".join(parts)
     )

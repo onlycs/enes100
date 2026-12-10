@@ -7,7 +7,7 @@ from libml.op import MissionCandles
 from mission.io import Inputs, Outputs, Routine
 
 DRIVE_KP = 2.50
-DRIVE_KI = 0.01
+DRIVE_KI = 0.5
 DRIVE_KD = 0.0
 DRIVE_TOLERANCE = 0.015
 
@@ -182,6 +182,7 @@ def dbg_print_pose_forever() -> Routine:
     while True:
         pose = yield from helper_require_pose()
         yield Outputs(messages=[f"{pose}"])
+        yield from helper_wait_ms(500)
 
 
 def dbg_turn_sign() -> Routine:
@@ -213,10 +214,14 @@ def to_mission_site() -> Routine:
     return perform_mission()
 
 
+SERVO_EXTENDED_DEG = 180
+SERVO_RETRACTED_DEG = 0
+
+
 def perform_mission() -> Routine:
     SERVO_MILLIS = 5000
 
-    ins = yield Outputs(servo_degrees=180)
+    ins = yield Outputs(servo_degrees=SERVO_EXTENDED_DEG)
     flames = list(ins.flames)
 
     def update_flames(ins: Inputs):
@@ -226,38 +231,14 @@ def perform_mission() -> Routine:
     yield from helper_wait_ms(SERVO_MILLIS, update_flames)
     total = sum(flames)
 
-    yield Outputs(messages=[MissionCandles(total)], servo_degrees=180)
+    yield Outputs(messages=[MissionCandles(total)], servo_degrees=SERVO_RETRACTED_DEG)
     yield from helper_wait_ms(SERVO_MILLIS)
 
+    yield from helper_translate(-0.35)
     yield from helper_navigate(Pose2d.from_trio(MISSION_LINE_X, ARENA_HEIGHT / 2, 0))
-    yield from helper_translate(0.05)
+    yield from helper_translate(0.75)
 
     return circumvent_rows()
-
-
-def navigate_rows(row: int = 0) -> Routine:
-    """Row should be [0, 1] inclusive"""
-
-    BETWEEN_OBS = 0.5
-    BETWEEN_ROWS = 0.8
-
-    ins = yield from helper_translate(BETWEEN_ROWS)
-
-    if ins.us.front_cm <= 10:
-        # try turning upfield
-        yield from helper_rotate_to(Rotation2d.QUARTER)
-        ins = yield from helper_translate(BETWEEN_OBS)
-
-        if ins.us.right_cm <= 10:
-            yield from helper_rotate_to(Rotation2d.THREE_QUARTER)
-            yield from helper_translate(BETWEEN_OBS * 2)
-
-        yield from helper_rotate_to(Rotation2d.ZERO)
-
-    if row == 1:
-        return navigate_to_end()
-
-    return navigate_rows(1)
 
 
 def circumvent_rows() -> Routine:

@@ -69,9 +69,7 @@ class Inputs:
         us: Ultrasonics,
         deltime: int,
         motors: tuple[float, float],
-    ) -> str | None:
-        res = None
-
+    ):
         pose = ml.pose()
 
         if pose is not None:
@@ -79,14 +77,11 @@ class Inputs:
         elif self.pose is not None and self.blind < BLIND_MAX:
             pose = _estimate(self.pose, motors, deltime)
             self.blind += 1
-            res = f"{self.blind}/{BLIND_MAX}"
 
         self.pose = pose
         self.flames = [fl.read() for fl in flames]
         self.us = UltrasonicReadings(us)
         self.dt = deltime
-
-        return res
 
     @property
     def pose_is_reckoned(self) -> bool:

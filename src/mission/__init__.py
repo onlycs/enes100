@@ -54,7 +54,7 @@ class StateMachine:
         dt = time.ticks_diff(time.ticks_ms(), self.last_tick)
         self.last_tick = time.ticks_ms()
 
-        msg = self.ins.update(self.ml, self.flames, self.us, dt, self.motors)
+        self.ins.update(self.ml, self.flames, self.us, dt, self.motors)
         outs: Outputs
 
         try:
@@ -62,9 +62,6 @@ class StateMachine:
         except StopIteration as stopped:
             self.state = stopped.value
             outs = next(self.state)
-
-        if msg is not None:
-            outs.messages.append(msg)
 
         # Motors hold their last command when outs.motors is None, so only track real changes.
         if outs.motors is not None:

@@ -92,7 +92,9 @@ class LibML:
             n %= 20
 
         self.log.info("WiFi connection success")
+        await self.print(calibration.describe())
         self.log.info(f"Calibration: {calibration.describe()}")
+
         _thread.start_new_thread(self._pose_thread, ())
 
     def _pose_thread(self):
